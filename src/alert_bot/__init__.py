@@ -8,6 +8,7 @@ import toml
 
 @dataclass
 class ToolConfig:
+    name: str = "alert-bot"
     fifo_path: Path = Path("/tmp/alert-bot.fifo")
     handlers: list[str] = field(default_factory=lambda: ["logger"])
     logging_level: str = "INFO"

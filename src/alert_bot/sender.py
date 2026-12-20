@@ -35,8 +35,13 @@ def is_daemon_ready(pid_file: Path) -> bool:
         return False
 
 
-def send_to_handlers(data: dict, default_handlers: list):
-    record = Record(subject=data["subject"], body=data["body"], timestamp=datetime.fromisoformat(data["timestamp"]))
+def send_to_handlers(data: dict, sender: str, default_handlers: list):
+    record = Record(
+        sender=sender,
+        subject=data["subject"],
+        body=data["body"],
+        timestamp=datetime.fromisoformat(data["timestamp"])
+    )
     # get additional handlers to send this to
     handlers = data.get("handlers", [])
     # add handlers in set so that there are no duplicates
@@ -78,7 +83,7 @@ def main():
                 for line in fifo:  # blocks
                     logger.debug(f"got line from fifo: {line}")
                     data = json.loads(line)
-                    send_to_handlers(data, default_handlers)
+                    send_to_handlers(data, sender=config.tool.name, default_handlers=default_handlers)
 
 
 if __name__ == "__main__":

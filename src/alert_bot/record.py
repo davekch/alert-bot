@@ -4,6 +4,7 @@ from datetime import datetime
 
 @dataclass
 class Record:
+    sender: str
     subject: str
     body: str
     timestamp: datetime

@@ -22,6 +22,7 @@ class TelegramHandler(AlertHandler):
 
     def handle(self, message: Record):
         text = (
+            f"*sender*: {message.sender}\n"
             f"*subject*: {message.subject}\n"
             f"*body*:\n"
             "```\n"
