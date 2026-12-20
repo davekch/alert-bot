@@ -26,6 +26,7 @@ class ToolConfig:
     def from_dict(cls, data: dict) -> "ToolConfig":
         default = cls()
         return cls(
+            name=data.get("name", default.name),
             fifo_path=Path(data.get("fifo_path", default.fifo_path)),
             handlers=data.get("handlers", default.handlers),
             logging_level=data.get("logging_level", default.logging_level),
