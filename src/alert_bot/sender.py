@@ -5,13 +5,22 @@ from datetime import datetime
 import logging
 from pathlib import Path
 import os
+from queue import Queue
+import threading
+import time
 
 from alert_bot import load_config, make_fifo, Config
-from alert_bot.handlers import register_plugins, get_handler, create_handlers
+from alert_bot.handlers import AlertHandler, register_plugins, get_handler, create_handlers
 from alert_bot.record import Record
 
 
 logger = logging.getLogger(__name__)
+
+# seconds to wait before each retry of a failed message
+RETRY_DELAYS = (5, 10, 30, 60, 120, 300, 600)
+
+# maps names of handler instances to the messages waiting for them
+QUEUES: dict[str, Queue] = {}
 
 
 @contextmanager
@@ -35,6 +44,40 @@ def is_daemon_ready(pid_file: Path) -> bool:
         return False
 
 
+def handle_with_retry(name: str, handler: AlertHandler, record: Record):
+    """
+    pass record to handler, retry if it fails (e.g. because the network is down)
+    """
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            handler.handle(record)
+            return
+        except Exception as e:
+            if delay is None:
+                logger.exception(f"handler {name} failed, giving up; drop message {record}")
+                return
+            logger.warning(f"handler {name} failed, retry in {delay}s: {e!r}")
+        time.sleep(delay)
+
+
+def work(name: str, handler: AlertHandler, queue: Queue):
+    while True:
+        handle_with_retry(name, handler, queue.get())
+
+
+def enqueue(name: str, handler: AlertHandler, record: Record):
+    """
+    every handler gets its own thread, so that waiting for a retry neither
+    blocks other handlers nor reading from the fifo
+    """
+    if name not in QUEUES:
+        QUEUES[name] = Queue()
+        threading.Thread(
+            target=work, args=(name, handler, QUEUES[name]), name=name, daemon=True
+        ).start()
+    QUEUES[name].put(record)
+
+
 def send_to_handlers(data: dict, sender: str, default_handlers: list):
     record = Record(
         sender=sender,
@@ -49,7 +92,7 @@ def send_to_handlers(data: dict, sender: str, default_handlers: list):
         handler = get_handler(handler_name)
         if handler:
             logger.debug(f"pass record to handler {handler_name}")
-            handler.handle(record)
+            enqueue(handler_name, handler, record)
         else:
             logger.error(f"handler {handler_name} not found; drop message {record}")
 

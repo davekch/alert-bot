@@ -1,6 +1,7 @@
 from telegram import Bot, Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 from telegram.constants import ParseMode
+from telegram.error import BadRequest, Forbidden, InvalidToken
 import asyncio
 import logging
 
@@ -31,7 +32,11 @@ class TelegramHandler(AlertHandler):
             f"*time*: {message.timestamp.isoformat()}"
         )
         logger.debug(f"send message to telegram: {text}")
-        asyncio.run(self.send_message(text))
+        try:
+            asyncio.run(self.send_message(text))
+        except (BadRequest, Forbidden, InvalidToken) as e:
+            # sending the same message again won't help, so don't raise
+            logger.error(f"telegram rejected message, drop it: {e!r}")
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
